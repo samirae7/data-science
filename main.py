@@ -53,6 +53,7 @@ from fs5_topk_curve import topk_curve, choose_k, plot_topk_curve
 import fs0_correlation, fs1_mutual_information, fs2_rf_importance, fs3_rfe, fs4_consensus
 import baseline
 import model_comparison
+import sensitivity_correlation
 import final_evaluation
 
 
@@ -187,7 +188,7 @@ if __name__ == "__main__":
     runpy.run_path("data_cleaning_v1.py", run_name="__main__")
     import split   # noqa: F401  runs the stratified 80/20 split once (train.csv, test.csv)
 
-    section("1/5  Feature selection steps on the whole training set (plots)")
+    section("1/6  Feature selection steps on the whole training set (plots)")
     for name, module in [("Step 0: correlation", fs0_correlation),
                          ("Step 1: mutual information", fs1_mutual_information),
                          ("Step 2: RF importance", fs2_rf_importance),
@@ -196,16 +197,19 @@ if __name__ == "__main__":
         print(f"\n----- {name} -----")
         module.run()
 
-    section("2/5  Baseline (all 21 features, untuned)")
+    section("2/6  Baseline (all 21 features, untuned)")
     baseline.run()
 
-    section("3/5  Nested CV: baseline vs. feature selection + final selection")
+    section("3/6  Nested CV: baseline vs. feature selection + final selection")
     run_nested_cv()
 
-    section("4/5  Model comparison (nested CV with tuning, macro F1, ROC/AUC)")
+    section("4/6  Model comparison (nested CV with tuning, macro F1, ROC/AUC)")
     model_comparison.run()
 
-    section("5/5  Final evaluation on the TEST SET (used once)")
+    section("5/6  Sensitivity analysis: correlated features in the final selection")
+    sensitivity_correlation.run()
+
+    section("6/6  Final evaluation on the TEST SET (used once)")
     final_evaluation.run()
 
     print(f"\nDone in {(time.time() - start) / 60:.1f} min. "

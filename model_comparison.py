@@ -3,6 +3,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from scipy import stats
 from sklearn.model_selection import GridSearchCV
 from sklearn.metrics import f1_score, balanced_accuracy_score, roc_auc_score, roc_curve
 from sklearn.preprocessing import label_binarize
@@ -30,6 +31,33 @@ def tune(name, X, y):
     build, grid = MODELS[name]
     return GridSearchCV(build(), grid, cv=INNER_CV, scoring=SCORING, n_jobs=-1).fit(X, y)
 
+def paired_test(scores_a, scores_b, n_test_over_n_train):
+    """Corrected resampled paired t-test 
+    Returns the mean difference a - b, its 95 % interval and the two-sided p-value."""
+    diff = np.asarray(scores_a) - np.asarray(scores_b)
+    n = len(diff)
+    se = ((1 / n + n_test_over_n_train) * diff.var(ddof=1)) ** 0.5
+    statistic = diff.mean() / se
+    pvalue = 2 * stats.t.sf(abs(statistic), n - 1)
+    half = stats.t.ppf(0.975, n - 1) * se
+    return diff.mean(), (diff.mean() - half, diff.mean() + half), pvalue
+
+def paired_tests_vs_best(res, best, n_test_over_n_train):
+    """Best model vs. every other model, per feature set and metric, on the same folds."""
+    rows = []
+    for metric in ["f1_macro", "auc_macro"]:
+        for s in SETS:
+            sub = res[res.features == s]
+            a = sub[sub.model == best].sort_values("outer_fold")[metric].values
+            for other in MODELS:
+                if other == best:
+                    continue
+                b = sub[sub.model == other].sort_values("outer_fold")[metric].values
+                d, (lo, hi), p = paired_test(a, b, n_test_over_n_train)
+                rows.append({"comparison": f"{best} - {other}", "features": s, "metric": metric,
+                             "mean_diff": d, "ci95_low": lo, "ci95_high": hi, "p_value": p,
+                             "separated": not (lo <= 0 <= hi)})
+    return pd.DataFrame(rows)
 
 def plot_roc(y_true, oof_proba, set_name, path):
     """One subplot per class (one-vs-rest), one curve per model, AUC in the legend."""
@@ -118,8 +146,22 @@ def run():
     print(res[res.features == "selected"].pivot(index="outer_fold", columns="model",
                                                values="best_params").to_string())
 
+     # ---------------- Corrected paired t-tests: best model vs. all others ----------------
+    best_model = [m for m in order if m != "Dummy"][0]       # the dummy is only a reference
+    n_splits = OUTER_CV.get_n_splits()
+    tests = paired_tests_vs_best(res, best_model, 1 / (n_splits - 1))   # n_test/n_train = 1/4
+    tests.to_csv(RESULTS / "model_comparison_paired_tests.csv", index=False)
+    print(f"\nCorrected paired t-test: {best_model} vs. each model (same {n_splits} outer folds)")
+    print("positive difference = " + best_model + " scores higher; CI containing 0 = not separated")
+    for metric, label in [("f1_macro", "macro F1"), ("auc_macro", "macro AUC")]:
+        for s in SETS:
+            print(f"\n  {label}, {s} features:")
+            for r in tests[(tests.metric == metric) & (tests.features == s)].itertuples():
+                p = "< 0.001" if r.p_value < 0.001 else f"= {r.p_value:.3f}"
+                print(f"    {r.comparison:28s} {r.mean_diff:+.3f}   95 % CI [{r.ci95_low:+.3f}, "
+                      f"{r.ci95_high:+.3f}]   p {p}{'' if r.separated else '   (not separated)'}")
+
     # ---------------- Final model: best model, tuned on the whole training set ----------------
-    best_model = order[0]
     with open(RESULTS / "final_features.json") as f:
         final_feats = json.load(f)["features"]
     final_search = tune(best_model, X[final_feats], y)
@@ -152,6 +194,8 @@ def run():
         ax.set_ylim(*ylim); ax.set_ylabel(f"{label} on outer test folds (mean ± SD)")
         ax.set_title(label)
         ax.legend(loc="lower left")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, loc="lower center", ncol=2, frameon=False)
     fig.suptitle("Model comparison (nested CV, tuned in the inner loop)")
     plt.tight_layout()
     plt.savefig(RESULTS / "model_comparison.png", dpi=150)

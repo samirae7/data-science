@@ -6,6 +6,8 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import SVC
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.dummy import DummyClassifier
 from config import SEED
 
 
@@ -16,6 +18,10 @@ def pipe(model):
 # name -> (function that builds a fresh pipeline, hyperparameter grid)
 # "model__C" = parameter C of the pipeline step "model"
 MODELS = {
+     "Dummy": (
+        lambda: pipe(DummyClassifier(strategy="most_frequent")),
+        {},
+    ),
     "LogReg": (
         lambda: pipe(LogisticRegression(class_weight="balanced", max_iter=5000)),
         {"model__C": [0.01, 0.1, 1, 10, 100]},

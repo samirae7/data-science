@@ -1,0 +1,48 @@
+{
+  "threshold": 0.9,
+  "final": [
+    "ASTV",
+    "ALTV",
+    "Mean",
+    "AC",
+    "MSTV",
+    "Median",
+    "Mode",
+    "Variance"
+  ],
+  "pruned": [
+    "ASTV",
+    "ALTV",
+    "Mean",
+    "AC",
+    "MSTV",
+    "Variance"
+  ],
+  "removed": {
+    "Median": {
+      "duplicates": "Mean",
+      "rho": 0.959
+    },
+    "Mode": {
+      "duplicates": "Mean",
+      "rho": 0.909
+    }
+  },
+  "f1_mean": {
+    "final (8)": 0.8817,
+    "pruned (6)": 0.883,
+    "all (21)": 0.8829
+  },
+  "f1_std": {
+    "final (8)": 0.0216,
+    "pruned (6)": 0.0182,
+    "all (21)": 0.0211
+  },
+  "final_minus_pruned": -0.0013,
+  "ci95": [
+    -0.0214,
+    0.0189
+  ],
+  "p_value": 0.8977,
+  "separated": false
+}
