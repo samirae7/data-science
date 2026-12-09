@@ -184,8 +184,8 @@ def run():
     # 2. Macro F1 and macro AUC side by side
     x = np.arange(len(order))
     fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    for ax, met, label, ylim in [(axes[0], "f1_macro", "Macro F1", (0.6, 1.0)),
-                                 (axes[1], "auc_macro", "Macro AUC (one-vs-rest)", (0.85, 1.0))]:
+    for ax, met, label, ylim in [(axes[0], "f1_macro", "Macro F1", (0.0, 1.0)),
+                                 (axes[1], "auc_macro", "Macro AUC (one-vs-rest)", (0.4, 1.0))]:
         for offset, s, lab, color in [(-0.2, "all 21", "All 21 features", "#7F7F7F"),
                                       (0.2, "selected", "Selected features", "#55A868")]:
             ax.bar(x + offset, wide.loc[order, (f"{met}_mean", s)], 0.4,
@@ -193,11 +193,10 @@ def run():
         ax.set_xticks(x, order)
         ax.set_ylim(*ylim); ax.set_ylabel(f"{label} on outer test folds (mean ± SD)")
         ax.set_title(label)
-        ax.legend(loc="lower left")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(handles, labels, loc="lower center", ncol=2, frameon=False)
-    fig.suptitle("Model comparison (nested CV, tuned in the inner loop)")
-    plt.tight_layout()
+    fig.suptitle("Model comparison (nested CV, tuned in the inner loop; Dummy = always 'Normal')")
+    plt.tight_layout(rect=[0, 0.07, 1, 1])
     plt.savefig(RESULTS / "model_comparison.png", dpi=150)
     plt.close()
 
