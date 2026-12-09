@@ -1,0 +1,6 @@
+{
+  "f1_macro_final_minus_baseline": -0.01,
+  "ci95_low": -0.034,
+  "ci95_high": 0.016,
+  "n_bootstrap": 2000
+}
