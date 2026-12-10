@@ -1,0 +1,44 @@
+{
+  "model": "RandomForest",
+  "threshold": 0.9,
+  "final": [
+    "ALTV",
+    "ASTV",
+    "AC",
+    "Mean",
+    "MSTV",
+    "Variance",
+    "Median"
+  ],
+  "pruned": [
+    "ALTV",
+    "ASTV",
+    "AC",
+    "Mean",
+    "MSTV",
+    "Variance"
+  ],
+  "removed": {
+    "Median": {
+      "duplicates": "Mean",
+      "rho": 0.959
+    }
+  },
+  "f1_mean": {
+    "final (7)": 0.8843,
+    "pruned (6)": 0.8836,
+    "all (21)": 0.8829
+  },
+  "f1_std": {
+    "final (7)": 0.0212,
+    "pruned (6)": 0.0198,
+    "all (21)": 0.0211
+  },
+  "final_minus_pruned": 0.0007,
+  "ci95": [
+    -0.0139,
+    0.0152
+  ],
+  "p_value": 0.9262,
+  "separated": false
+}
