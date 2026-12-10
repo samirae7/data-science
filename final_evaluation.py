@@ -1,22 +1,22 @@
 """Final evaluation on the TEST SET (used exactly once, at the very end).
 
-Compared:
-  - Baseline:     make_model() (StandardScaler -> RF, untuned), all 21 features
-  - Final model:  model + hyperparameters from final_model.json (model_comparison.py),
-                  only the final features from final_features.json (main.py)
+Compared (same model type and both tuned, from final_model.json written by model_comparison.py):
+  - All 21 features:    the best model, tuned on all 21 features
+  - Selected features:  the best model, tuned on its OWN selected features (final model)
 Both are trained on the WHOLE training set and evaluated once on the test set.
+The only difference between the two is the feature set -> this answers the research question
+on unseen data: are the selected CTG features sufficient?
 
 Metrics (3 classes: Normal, Suspect, Pathologic):
   - accuracy, balanced accuracy, macro F1
   - precision, recall, F1 per class
   - ROC AUC and PR AUC (average precision), one-vs-rest, per class and macro
   - train vs. test (overfitting check) and CV estimate vs. test (generalisation check)
-  - paired bootstrap (2000 resamples of the test set): 95 % CI of the macro F1 difference
-    final - baseline. If the CI contains 0, the difference is not significant.
+  - paired bootstrap: 95 % confidence interval of the macro F1 difference (selected - all 21)
 Plots: confusion matrices, ROC curves, precision-recall curves, metric bar chart.
 
 Called by main.py as the last step. Standalone: python final_evaluation.py
-(needs the outputs of main.py and model_comparison.py).
+(needs the outputs of model_comparison.py).
 """
 import json
 import numpy as np
@@ -29,12 +29,13 @@ from sklearn.metrics import (accuracy_score, balanced_accuracy_score, f1_score,
                              precision_recall_curve)
 from sklearn.preprocessing import label_binarize
 
-from config import FEATURES, RESULTS, make_model, load_train, exclude_features
+from config import FEATURES, SEED, RESULTS, CLASS_NAMES, load_train, exclude_features
 from models import MODELS
-from baseline import CLASS_NAMES
 
 CLASSES = [1, 2, 3]                                          # NSP: Normal, Suspect, Pathologic
-COLORS = {"Baseline": "#7F7F7F", "Final model": "#55A868"}
+ALL, SEL = "All 21 features", "Selected features"
+COLORS = {ALL: "#7F7F7F", SEL: "#55A868"}
+N_BOOTSTRAP = 2000
 
 
 def load_test():
@@ -43,13 +44,15 @@ def load_test():
     return exclude_features(X_test), y_test
 
 
-def build_final_model():
-    """Final model from final_model.json (model type, features, tuned hyperparameters)."""
+def build_models():
+    """Best model from final_model.json, once with all 21 and once with the selected features."""
     with open(RESULTS / "final_model.json") as f:
         cfg = json.load(f)
-    model = MODELS[cfg["model"]][0]()                             # fresh pipeline from models.py
-    model.set_params(**{f"model__{k}": v for k, v in cfg["best_params"].items()})
-    return cfg, model
+    build = MODELS[cfg["model"]][0]                               # fresh pipeline from models.py
+    with_params = lambda p: build().set_params(**{f"model__{k}": v for k, v in p.items()})
+    models = {ALL: (with_params(cfg["best_params_all21"]), FEATURES),
+              SEL: (with_params(cfg["best_params"]), cfg["features"])}
+    return cfg, models
 
 
 def evaluate(model, X, y):
@@ -72,22 +75,7 @@ def evaluate(model, X, y):
     return m, pred, proba
 
 
-def cv_estimates(final_name):
-    """Macro F1 estimated by the nested CV (training set) for both models, if available."""
-    est = {}
-    p = RESULTS / "main_nested_cv_folds.csv"
-    if p.exists():
-        est["Baseline"] = pd.read_csv(p)["f1_baseline"].mean()
-    p = RESULTS / "model_comparison_summary.csv"
-    if p.exists():
-        s = pd.read_csv(p)
-        row = s[(s.model == final_name) & (s.features == "selected")]
-        if len(row):
-            est["Final model"] = row["f1_macro_mean"].iloc[0]
-    return est
-
-
-def bootstrap_diff(y_true, pred_a, pred_b, n=2000, seed=42):
+def bootstrap_diff(y_true, pred_a, pred_b, n=N_BOOTSTRAP, seed=SEED):
     """Paired bootstrap: 95 % CI of macro F1(a) - macro F1(b) on the same resampled test cases."""
     rng = np.random.default_rng(seed)
     y_true, pred_a, pred_b = map(np.asarray, (y_true, pred_a, pred_b))
@@ -99,17 +87,30 @@ def bootstrap_diff(y_true, pred_a, pred_b, n=2000, seed=42):
     return np.percentile(diffs, [2.5, 97.5])
 
 
+def cv_estimates(model_name):
+    """Macro F1 estimated by the nested CV (model_comparison.py) for both feature sets."""
+    p = RESULTS / "model_comparison_summary.csv"
+    if not p.exists():
+        return {}
+    s = pd.read_csv(p)
+    est = {}
+    for name, set_name in [(ALL, "all 21"), (SEL, "selected")]:
+        row = s[(s.model == model_name) & (s.features == set_name)]
+        if len(row):
+            est[name] = row["f1_macro_mean"].iloc[0]
+    return est
+
+
 def run():
     """Train both models on the whole training set, evaluate once on the test set."""
     X_train, y_train = load_train()
     X_test, y_test = load_test()
-    cfg, final_model = build_final_model()
-    feats = cfg["features"]
+    cfg, models = build_models()
     print(f"Training set: {X_train.shape}, test set: {X_test.shape}")
-    print(f"Final model: {cfg['model']} {cfg['best_params']}, {len(feats)} features: {feats}\n")
+    print(f"Model: {cfg['model']}")
+    print(f"  all 21 features:   {cfg['best_params_all21']}")
+    print(f"  selected features: {cfg['best_params']}, k = {len(cfg['features'])}: {cfg['features']}\n")
 
-    models = {"Baseline": (make_model(), FEATURES),
-              "Final model": (final_model, feats)}
     rows, test_out = [], {}
     for name, (model, cols) in models.items():
         model.fit(X_train[cols], y_train)                     # whole training set
@@ -125,7 +126,7 @@ def run():
     # ---------------- Console output ----------------
     main_cols = ["accuracy", "balanced_accuracy", "f1_macro", "roc_auc_macro", "pr_auc_macro"]
     print("=" * 80)
-    print("FINAL EVALUATION (train = whole training set, test = held-out test set)")
+    print(f"FINAL EVALUATION – {cfg['model']} (train = whole training set, test = held-out test set)")
     print("=" * 80)
     print(res[["model", "data", "k"] + main_cols].round(3).to_string(index=False))
 
@@ -138,21 +139,19 @@ def run():
     print(per_class.round(3).to_string())
     per_class.round(4).to_csv(RESULTS / "final_evaluation_per_class.csv")
 
-    # Is the difference between the two models larger than chance on 411 test cases?
-    lo, hi = bootstrap_diff(y_test, test_out["Final model"][0], test_out["Baseline"][0])
-    diff = test.loc["Final model", "f1_macro"] - test.loc["Baseline", "f1_macro"]
-    print(f"\nMacro F1 difference (final - baseline): {diff:+.3f}   "
+    diff = test.loc[SEL, "f1_macro"] - test.loc[ALL, "f1_macro"]
+    lo, hi = bootstrap_diff(y_test, test_out[SEL][0], test_out[ALL][0])
+    print(f"\nMacro F1 difference (selected - all 21): {diff:+.3f}   "
           f"95 % bootstrap CI [{lo:+.3f}, {hi:+.3f}]")
-    with open(RESULTS / "final_bootstrap_diff.json", "w") as f:
-        json.dump({"f1_macro_final_minus_baseline": round(diff, 4),
-                   "ci95_low": round(float(lo), 4), "ci95_high": round(float(hi), 4),
-                   "n_bootstrap": 2000}, f, indent=2)
+    with open(RESULTS / "final_evaluation_bootstrap.json", "w") as f:
+        json.dump({"f1_diff_selected_minus_all21": round(diff, 4),
+                   "ci95": [round(lo, 4), round(hi, 4)], "n_bootstrap": N_BOOTSTRAP}, f, indent=2)
 
     est = cv_estimates(cfg["model"])
     if est:
         print("\nGeneralisation check: macro F1 estimated by nested CV vs. measured on the test set")
         for name, v in est.items():
-            print(f"  {name:12s} CV estimate: {v:.3f}   test: {test.loc[name, 'f1_macro']:.3f}   "
+            print(f"  {name:18s} CV estimate: {v:.3f}   test: {test.loc[name, 'f1_macro']:.3f}   "
                   f"difference: {test.loc[name, 'f1_macro'] - v:+.3f}")
 
     # ---------------- Plots ----------------
@@ -166,7 +165,7 @@ def run():
         annot = np.array([[f"{cm[i, j]}\n({pct[i, j]:.0f}%)" for j in range(3)] for i in range(3)])
         sns.heatmap(cm, annot=annot, fmt="", cmap="Blues", cbar=False, ax=ax,
                     xticklabels=CLASS_NAMES, yticklabels=CLASS_NAMES)
-        ax.set_title(f"{name} ({len(models[name][1])} features)\n"
+        ax.set_title(f"{cfg['model']}, {name} (k = {len(models[name][1])})\n"
                      f"macro F1 = {test.loc[name, 'f1_macro']:.3f}")
         ax.set_xlabel("Predicted"); ax.set_ylabel("Actual")
     fig.suptitle("Confusion matrices on the test set (% of the actual class)")
@@ -197,28 +196,28 @@ def run():
             ax.set_aspect("equal")
         axes[0].set_ylabel("True positive rate (sensitivity)" if kind == "roc" else "Precision")
         title = "ROC curves" if kind == "roc" else "Precision-recall curves"
-        fig.suptitle(f"{title} on the test set (one-vs-rest)")
+        fig.suptitle(f"{title} on the test set, {cfg['model']} (one-vs-rest)")
         plt.tight_layout()
         plt.savefig(RESULTS / f"final_{kind}_curves.png", dpi=150, bbox_inches="tight")
         plt.close()
 
-    # 4. Bar chart: main metrics, train vs. test, both models
+    # 4. Bar chart: main metrics, train vs. test, both feature sets
     labels = ["Accuracy", "Balanced acc.", "Macro F1", "ROC AUC", "PR AUC"]
     x = np.arange(len(labels))
     fig, ax = plt.subplots(figsize=(12, 5))
-    for i, (name, set_name, hatch) in enumerate([("Baseline", "Train", "//"), ("Baseline", "Test", ""),
-                                                 ("Final model", "Train", "//"), ("Final model", "Test", "")]):
+    for i, (name, set_name, hatch) in enumerate([(ALL, "Train", "//"), (ALL, "Test", ""),
+                                                 (SEL, "Train", "//"), (SEL, "Test", "")]):
         v = res[(res.model == name) & (res.data == set_name)][main_cols].iloc[0].values
         ax.bar(x + (i - 1.5) * 0.2, v, 0.2, color=COLORS[name], hatch=hatch, edgecolor="white",
                alpha=0.55 if set_name == "Train" else 1.0, label=f"{name} – {set_name}")
     ax.set_xticks(x, labels); ax.set_ylim(0.6, 1.02); ax.set_ylabel("Score")
-    ax.set_title("Train vs. test (both models trained on the whole training set)")
+    ax.set_title(f"Train vs. test, {cfg['model']} (both trained on the whole training set)")
     ax.legend(loc="lower right", fontsize=9, ncol=2)
     plt.tight_layout(); plt.savefig(RESULTS / "final_metrics.png", dpi=150); plt.close()
 
     print(f"\nSaved: final_evaluation_metrics.csv, final_evaluation_per_class.csv, "
-          f"final_bootstrap_diff.json, final_confusion_matrices.png, final_roc_curves.png, final_pr_curves.png, "
-          f"final_metrics.png (in '{RESULTS}')")
+          f"final_evaluation_bootstrap.json, final_confusion_matrices.png, final_roc_curves.png, "
+          f"final_pr_curves.png, final_metrics.png (in '{RESULTS}')")
 
 
 if __name__ == "__main__":

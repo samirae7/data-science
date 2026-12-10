@@ -1,18 +1,23 @@
 {
   "model": "RandomForest",
   "features": [
-    "ASTV",
     "ALTV",
-    "Mean",
+    "ASTV",
     "AC",
+    "Mean",
     "MSTV",
-    "Median",
-    "Mode",
-    "Variance"
+    "Variance",
+    "Median"
   ],
   "best_params": {
     "max_depth": null,
     "min_samples_leaf": 1
   },
-  "inner_cv_f1": 0.887
+  "inner_cv_f1": 0.886,
+  "best_params_all21": {
+    "max_depth": null,
+    "min_samples_leaf": 1
+  },
+  "inner_cv_f1_all21": 0.893,
+  "kendall_w": 0.75
 }

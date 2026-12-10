@@ -15,6 +15,17 @@ Data: UCI Cardiotocography data set (2126 CTG recordings, 21 measurement feature
 - Python 3.10 or newer (tested with Python 3.13)
 - Packages: see `requirements.txt`
 
+python 3.13.18
+pandas==3.1.0
+numpy==2.5.4
+matplotlib==3.11.2
+seaborn==0.13.2
+scipy==1.18.1
+statsmodels==0.15.0
+scikit-learn==1.9.1
+jupyter==1.1.1
+imbalanced-learn==0.14.2
+
 ```bash
 pip install -r requirements.txt
 ```
