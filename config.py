@@ -5,7 +5,7 @@ The feature selection functions only ever use the data they are given.
 -> Run standalone (python fsX_....py), they use the whole training set from split.py.
 """
 from pathlib import Path
-from sklearn.model_selection import StratifiedKFold
+from sklearn.model_selection import StratifiedGroupKFold
 
 SEED = 42
 
@@ -32,13 +32,36 @@ CLASS_NAMES = ["Normal", "Suspect", "Pathologic"]      # NSP = 1, 2, 3
 SCORING = "f1_macro"          # macro F1 because of class imbalance
 TOP_N = 5                     # "top 5" used for the consensus overview
 
-# Outer CV of the nested CV (model_comparison.py): estimates how good / how stable the selection is.
-OUTER_CV = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
+class GroupedCV:
+    """Stratified CV that keeps all segments of one recording (FileName) in the same fold.
 
-# Inner CV used INSIDE the feature selection (MI, permutation importance, RFECV, top-k curve).
-# Inside the nested CV this splits the outer-training part only.
+    Several rows (segments) come from the same recording, i.e. the same pregnancy at the
+    same time. If they were split across folds, a fold would partly "know" its test cases
+    (leakage). GroupedCV looks up the recording of each row itself through the row index of
+    X, so it can be used everywhere like a normal CV object (cv.split(X, y), GridSearchCV,
+    cross_val_score), also on any subset of the training set (e.g. an outer-training part).
+    """
+    def __init__(self, n_splits=5, seed=SEED):
+        self.n_splits, self.seed = n_splits, seed
+
+    def split(self, X, y=None, groups=None):
+        if groups is None:
+            from split import groups as all_groups          # FileName of every cleaned row
+            groups = all_groups.loc[X.index]
+        cv = StratifiedGroupKFold(n_splits=self.n_splits, shuffle=True, random_state=self.seed)
+        yield from cv.split(X, y, groups)
+
+    def get_n_splits(self, X=None, y=None, groups=None):
+        return self.n_splits
+
+
+# Outer CV of the nested CV (model_comparison.py): estimates how good / how stable the selection is.
+OUTER_CV = GroupedCV(n_splits=5, seed=SEED)
+
+# Inner CV used INSIDE the feature selection (MI, permutation importance, SFS, top-k curve) and
+# for the tuning. Inside the nested CV this splits the outer-training part only.
 # Different seed than OUTER_CV, so the inner and outer splits are not aligned by chance.
-INNER_CV = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED + 1)
+INNER_CV = GroupedCV(n_splits=5, seed=SEED + 1)
 
 RESULTS = Path("results_feature_selection")
 RESULTS.mkdir(exist_ok=True)

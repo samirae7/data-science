@@ -1,0 +1,8 @@
+{
+  "f1_diff_selected_minus_all21": -0.0195,
+  "ci95": [
+    -0.0466,
+    0.0078
+  ],
+  "n_bootstrap": 2000
+}

@@ -113,7 +113,7 @@ print(len(data_4) - len(data_noNA), "rows dropped")
 # %%
 
 data_5 = data_noNA
-data_5.drop(columns=["FileName", "Date", "SegFile"], inplace=True)
+data_5 = data_noNA.drop(columns=["Date", "SegFile"])
 data_5.shape
 
 # %% [markdown]
@@ -125,7 +125,7 @@ print(data_5.dtypes)
 
 # %%
 # turns object to numeric values
-text_cols = data_5.select_dtypes(include="object").columns #Finds all columns that pandas stored as text (dtype object)
+text_cols = data_5.select_dtypes(include="object").columns.drop("FileName")#Finds all columns that pandas stored as text (dtype object)
 print(list(text_cols))
 
 for c in text_cols:
@@ -193,7 +193,7 @@ print(len(data_6) - len(data_7), "rows dropped")
 
 
 # %%
-cols_without_time = [c for c in data_7.columns if c not in ["b", "e"]]
+cols_without_time = [c for c in data_7.columns if c not in ["b", "e", "FileName"]]
 print(data_7.duplicated().sum(), "duplicates including b and e")
 print(data_7.duplicated(subset=cols_without_time).sum(), "duplicates ignoring b and e")
 

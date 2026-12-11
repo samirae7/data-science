@@ -6,18 +6,21 @@
     "AC",
     "Mean",
     "MSTV",
-    "Variance",
-    "Median"
+    "LB",
+    "UC",
+    "Width",
+    "Max",
+    "DL"
   ],
   "best_params": {
     "max_depth": null,
     "min_samples_leaf": 1
   },
-  "inner_cv_f1": 0.886,
+  "inner_cv_f1": 0.864,
   "best_params_all21": {
     "max_depth": null,
     "min_samples_leaf": 1
   },
-  "inner_cv_f1_all21": 0.893,
-  "kendall_w": 0.75
+  "inner_cv_f1_all21": 0.85,
+  "kendall_w": 0.686
 }

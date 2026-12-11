@@ -1,11 +1,31 @@
-"""Sensitivity analysis: are strongly correlated features in the final selection redundant?"""
+"""Sensitivity analysis: are strongly correlated features in the final selection redundant?
 
+Question: the final selection of the best model (final_model.json, model_comparison.py) may
+contain features that are strongly correlated with each other (e.g. Mean, Median and Mode of the heart-rate
+histogram). Does the model lose performance if only one feature per correlated group is kept?
+
+Method (training set only, the test set is not used):
+  1. Spearman correlation between the final features.
+  2. Pruned set: go through the final features in their consensus order and keep a feature
+     only if |rho| <= THRESHOLD with every feature already kept (so the best-ranked feature
+     of each correlated group stays).
+  3. Score the final set, the pruned set and all 21 features with the best model and its tuned
+     hyperparameters (final_model.json) on the SAME folds: 5 folds x 4 repeats = 20 macro F1 scores.
+  4. Corrected paired t-test (Nadeau and Bengio, 2003), as in the course: final - pruned.
+     95 % interval containing 0 = the correlated features add no measurable information.
+
+This is an analysis, not a selection step: the final selection is NOT changed. It shows
+whether the redundancy matters for THIS data set; it does not claim that correlated features
+are always redundant.
+
+Called by main.py before the test set evaluation. Standalone: python sensitivity_correlation.py
+"""
 import json
 import pandas as pd
 import matplotlib.pyplot as plt
-from sklearn.model_selection import RepeatedStratifiedKFold, cross_val_score
+from sklearn.model_selection import cross_val_score
 
-from config import FEATURES, SEED, SCORING, RESULTS, load_train
+from config import FEATURES, SEED, SCORING, RESULTS, GroupedCV, load_train
 from models import MODELS
 from model_comparison import paired_test
 
@@ -50,7 +70,8 @@ def run():
     sets = {f"final ({len(final_feats)})": final_feats,
             f"pruned ({len(pruned)})": pruned,
             f"all ({len(FEATURES)})": FEATURES}
-    cv = RepeatedStratifiedKFold(n_splits=N_SPLITS, n_repeats=N_REPEATS, random_state=SEED)
+    # grouped (whole recordings per fold), repeated with 4 different seeds = 20 splits
+    cv = [s for r in range(N_REPEATS) for s in GroupedCV(N_SPLITS, SEED + r).split(X, y)]
     scores = pd.DataFrame({name: cross_val_score(make_best(), X[cols], y, cv=cv, scoring=SCORING,
                                                  n_jobs=-1)
                            for name, cols in sets.items()})           # same 20 folds for all
