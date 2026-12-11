@@ -1,21 +1,16 @@
-# CTG – Feature Selection for Fetal State Classification (NSP)
-
-Course: Foundation of Data Science HS26
-Team: G8 (Mahela Büchi, Alina Eichenberger, Samira Eugster, Lara Staub)
-
-## Research question
-
-Which CTG measurement features (biomarkers) are the most important for predicting the
-expert fetal state classification NSP (1 = Normal, 2 = Suspect, 3 = Pathologic)?
-
-Data: UCI Cardiotocography data set (2126 CTG recordings, 21 measurement features).
-
+# CTG project: which features predict the fetal state?
+ 
+AS26 Foundations of Data Science, group project.
+Group G8: Mahela Büchi, Alina Eichenberger, Samira Eugster, Lara Staub
+ 
+**Research question:** Which CTG features (biomarkers) are most important to predict the
+expert classification of the fetal state NSP (1 = normal, 2 = suspect, 3 = pathologic)?
+ 
 ## Requirements
-
-- Python 3.10 or newer (tested with Python 3.13)
-- Packages: see `requirements.txt`
-
-python 3.13.18
+ 
+Python **3.13.18** with these packages:
+ 
+```
 pandas==3.1.0
 numpy==2.5.4
 matplotlib==3.11.2
@@ -25,105 +20,62 @@ statsmodels==0.15.0
 scikit-learn==1.9.1
 jupyter==1.1.1
 imbalanced-learn==0.14.2
-
+```
+ 
+Install them with:
+ 
 ```bash
 pip install -r requirements.txt
 ```
-
+ 
 ## How to run
-
-All paths are relative, so `main.py` **must be started from the project folder**:
-
+ 
+Only one command is needed. Start it from the project folder (where `main.py` and `CTG.csv` are):
+ 
 ```bash
-cd data-science
 python main.py
 ```
-
-`main.py` runs the whole project in the correct order. No other script has to be started.
-Runtime: about 25–45 minutes (depends on the computer).
-All results (CSV, JSON, PNG) are written to `results_feature_selection/`.
-
-The input file `CTG.csv` must be in the project folder.
-
-## Pipeline (what `main.py` does)
-
-| Step | Script | What happens |
+ 
+`main.py` runs the whole project in the correct order and writes all results (CSV, JSON,
+PNG) to the folder `results_feature_selection/`. Runtime: about 10–15 minutes on a laptop.
+All random steps use fixed seeds, so every run gives the same results.
+ 
+| Step | Script | What it does |
 |---|---|---|
-| 0 | `data_cleaning_v1.py`, `split.py` | Cleaning (`CTG.csv` → `CTG_cleaned_V1.csv`), stratified 80/20 train/test split (`train.csv`, `test.csv`) |
-| 1 | `fs0_correlation.py` – `fs4_consensus.py` | Feature selection steps on the whole training set (plots for the report) |
-| 2 | `baseline.py` | Baseline: random forest with all 21 features, untuned, outer 5-fold CV |
-| 3 | `main.py` → `run_nested_cv()` | Nested CV: baseline vs. selected features, stability of the selection, final feature set |
-| 4 | `model_comparison.py`, `models.py` | LogReg, kNN, SVM, random forest tuned in a nested CV (macro F1, ROC/AUC); final model chosen on all 21 features |
-| 5 | `final_evaluation.py` | Final model and baseline trained on the whole training set, evaluated **once** on the test set (incl. 95 % bootstrap CI of the macro F1 difference) |
-
-### Feature selection (steps fs0–fs5)
-
-| Step | Method | Family |
-|---|---|---|
-| fs0 | Spearman correlation (context only, nothing is removed) | – |
-| fs1 | Mutual information | Filter |
-| fs2 | Permutation importance of the random forest (Gini for comparison only) | Embedded |
-| fs3 | Recursive feature elimination (RFE), RFECV reported | Wrapper |
-| fs4 | Consensus ranking (mean rank of fs1–fs3), Kendall's W | – |
-| fs5 | Top-k curve, k chosen with the one-standard-error rule | – |
-
-### Excluded columns (before any method runs)
-
-`CLASS`, `A`–`E`, `AD`, `DE`, `LD`, `FS`, `SUSP` (expert labels assigned together with NSP
-→ data leakage), `b`, `e` (segment start/end time), `LBE` (duplicate of `LB`).
-
-## Validation design
-
-- **Train/test split:** 80/20, stratified by NSP, `random_state = 42`.
-    The test set (`test.csv`) is used only once, in the last step (`final_evaluation.py`).
-- **Outer CV:** 5-fold stratified (`OUTER_CV`), used for every evaluation.
-- **Inner CV:** 5-fold stratified (`INNER_CV`), only inside the training part of each outer fold
-  (feature selection and hyperparameter tuning) → no information from the outer test fold leaks
-  into the selection or the tuning.
-- **Class imbalance:** `class_weight="balanced"` (random forest, LogReg, SVM); SMOTE for kNN,
-  applied only to the training data of each fold.
-- **Metric:** macro F1 (all three classes weighted equally); additionally balanced accuracy and
-  macro ROC AUC (one-vs-rest).
-
-## Project structure
-
-```
-data-science/
-├── main.py                    # entry point: runs everything
-├── config.py                  # shared settings: features, CV splits, model, paths
-├── data_cleaning_v1.py        # cleaning: CTG.csv -> CTG_cleaned_V1.csv
-├── split.py                   # stratified 80/20 split -> train.csv, test.csv
-├── baseline.py                # baseline model (all 21 features)
-├── fs0_correlation.py         # step 0: correlation analysis
-├── fs1_mutual_information.py  # step 1: filter
-├── fs2_rf_importance.py       # step 2: embedded
-├── fs3_rfe.py                 # step 3: wrapper
-├── fs4_consensus.py           # step 4: consensus ranking
-├── fs5_topk_curve.py          # step 5: top-k curve + choice of k
-├── models.py                  # candidate models + hyperparameter grids
-├── model_comparison.py        # nested CV model comparison + final model
-├── final_evaluation.py        # final evaluation on the test set (run once)
-├── requirements.txt
-├── CTG.csv                    # raw data (input)
-└── results_feature_selection/ # all outputs (created automatically)
-```
-
-## Main outputs (`results_feature_selection/`)
-
+| 0/4 | `data_cleaning_v1.py`, `split.py` | Cleans `CTG.csv` (2,127 → 2,052 rows) and splits it 80/20 into training and test set, **grouped by recording** (`FileName`) and stratified by NSP |
+| 1/4 | `fs0_correlation.py` | Spearman correlation of the 21 features (context only, nothing is removed) |
+| 2/4 | `model_comparison.py` | Nested CV (5 outer × 5 inner folds, grouped by recording). For each model (LogReg, kNN, SVM, random forest) and each outer fold: model-specific feature selection (fs1–fs5), hyperparameter tuning, evaluation with all 21 and with the selected features; dummy baseline; corrected paired t-tests. The best model gets its final selection and tuning on the whole training set → `final_model.json` |
+| 3/4 | `sensitivity_correlation.py` | Checks whether strongly correlated features (\|ρ\| > 0.9) in the final selection are redundant (training set only; changes nothing) |
+| 4/4 | `final_evaluation.py` | Best model with all 21 vs. its selected features, trained on the whole training set and evaluated **once** on the test set |
+ 
+## Files
+ 
 | File | Content |
 |---|---|
-| `baseline_summary.json`, `baseline_confusion_matrix.png` | Baseline performance |
-| `fs0_correlation.png` … `fs4_consensus.png` | Plots of the feature selection steps |
-| `main_nested_cv_folds.csv`, `main_nested_cv_performance.png` | Baseline vs. selected features per outer fold |
-| `main_nested_cv_stability.csv`, `main_nested_cv_stability.png` | How often each feature was selected |
-| `final_features.json`, `final_topk_curve.png` | Final feature set (whole training set) |
-| `model_comparison_summary.csv`, `model_comparison.png`, `model_comparison_roc_*.png` | Model comparison (macro F1, ROC/AUC) |
-| `final_model.json` | Best model + hyperparameters for the final test |
-| `final_evaluation_metrics.csv`, `final_evaluation_per_class.csv` | Test set results (baseline vs. final model, train vs. test) |
-| `final_confusion_matrices.png`, `final_roc_curves.png`, `final_pr_curves.png`, `final_metrics.png` | Plots of the final evaluation |
-
-## Reproducibility
-
-All random steps use `SEED = 42` (inner CV: 43), so repeated runs give the same results.
-Each script can also be run on its own for testing (e.g. `python fs1_mutual_information.py`),
-but for the full results only `main.py` is needed.
+| `main.py` | Runs everything (the only file you need to start) |
+| `config.py` | Shared settings: seed, the 21 features, grouped CV (`GroupedCV`), metric, results folder |
+| `models.py` | The five model pipelines (scaling, class weights / SMOTE) and their tuning grids |
+| `data_cleaning_v1.py` | Data cleaning |
+| `split.py` | Grouped, stratified train/test split |
+| `fs0_correlation.py` | Correlation analysis |
+| `fs1_mutual_information.py` | Filter: mutual information |
+| `fs2_rf_importance.py` | Embedded: permutation importance of the given model |
+| `fs3_sfs.py` | Wrapper: sequential forward selection with the given model |
+| `fs4_consensus.py` | Consensus ranking of the three methods, Kendall's W |
+| `fs5_topk_curve.py` | Top-k curve, one-standard-error rule, `select_features()` |
+| `model_comparison.py` | Model comparison in the nested CV, t-tests, final model |
+| `sensitivity_correlation.py` | Redundancy check of correlated features |
+| `final_evaluation.py` | Final evaluation on the test set |
+| `check_setup.py`, `check_leakage.py` | Optional checks (setup and data leakage); not needed to reproduce the results |
+ 
+## Notes on the method
+ 
+- **No leakage:** only the 21 measurement features enter the models (expert labels CLASS,
+  A–SUSP, time stamps b, e and LBE are excluded). Scaling and balancing sit inside the model
+  pipelines, so they are fitted on training folds only.
+- **Grouped by recording:** the data contain about six segments per recording. All splits
+  (train/test, outer and inner CV) keep all segments of one recording together.
+- **Test set used once:** only `final_evaluation.py` loads the test set, after all
+  decisions (features, model, hyperparameters) are fixed in `final_model.json`.
+- **Metric:** macro F1 (each class counts equally despite the class imbalance), plus
+  balanced accuracy, ROC AUC and PR AUC.
