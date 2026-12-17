@@ -66,7 +66,7 @@ All random steps use fixed seeds, so every run gives the same results.
 | `model_comparison.py` | Model comparison in the nested CV, t-tests, final model |
 | `sensitivity_correlation.py` | Redundancy check of correlated features |
 | `final_evaluation.py` | Final evaluation on the test set |
-| `check_setup.py`, `check_leakage.py` | Optional checks (setup and data leakage); not needed to reproduce the results |
+
  
 ## Notes on the method
  
